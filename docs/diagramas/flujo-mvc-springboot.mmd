@@ -1,0 +1,59 @@
+sequenceDiagram
+    autonumber
+    actor Cliente as Cliente Angular<br/>(ProductListComponent)
+    participant Filter as JwtAuthFilter<br/>(JwtAuthenticationFilter)
+    participant SecCtx as SecurityContext<br/>(SecurityContextHolder)
+    participant Ctrl as @RestController<br/>(ProductController)
+    participant Svc as @Service (@Transactional)<br/>(ProductServiceImpl)
+    participant Repo as JpaRepository<br/>(ProductRepository)
+    participant DB as PostgreSQL<br/>(Database)
+    participant DTO as DTO de respuesta<br/>(ProductMapper / ProductDTO)
+    participant JSON as JSON al cliente<br/>(HttpMessageConverter)
+
+    Note over Cliente, JSON: Flujo de Petición Autenticada en Spring Boot 3 + Angular
+    
+    Cliente->>Filter: HTTP GET /api/v1/products<br/>[Header: Authorization: Bearer <token>]
+    activate Filter
+    
+    Note over Filter: 1. Extrae token JWT de cabecera HTTP<br/>2. JwtService.extractUsername(token)<br/>3. JwtService.isTokenValid(token, userDetails)
+    
+    Filter->>SecCtx: SecurityContextHolder.getContext()<br/>.setAuthentication(authToken)
+    activate SecCtx
+    SecCtx-->>Filter: Autenticación activa registrada en SecurityContext
+    deactivate SecCtx
+    
+    Filter->>Ctrl: filterChain.doFilter(req, res)<br/>-> ProductController.getProducts() [@GetMapping]
+    activate Ctrl
+    
+    Ctrl->>Svc: ProductService.getAllProducts()
+    activate Svc
+    Note over Svc: Inicia la transacción ORM (@Transactional)
+    
+    Svc->>Repo: ProductRepository.findAll()
+    activate Repo
+    
+    Repo->>DB: Consulta SQL: SELECT p.id, p.name, p.price FROM products p
+    activate DB
+    DB-->>Repo: ResultSet (Filas de la tabla products)
+    deactivate DB
+    
+    Repo-->>Svc: List<ProductEntity>
+    deactivate Repo
+    
+    Svc->>DTO: ProductMapper.toDtoList(entities)
+    activate DTO
+    Note over DTO: Mapea entidades JPA a DTOs de respuesta
+    DTO-->>Svc: List<ProductDTO>
+    deactivate DTO
+    
+    Note over Svc: Commit transaccional exitoso (@Transactional)
+    Svc-->>Ctrl: ResponseEntity.ok(List<ProductDTO>)
+    deactivate Svc
+    
+    Ctrl->>JSON: MappingJackson2HttpMessageConverter.write()
+    activate JSON
+    Note over JSON: Serializa lista de DTOs a payload JSON
+    JSON-->>Cliente: HTTP 200 OK [JSON Payload: [{"id":1, "name":"...", "price":...}]]
+    deactivate JSON
+    deactivate Ctrl
+    deactivate Filter

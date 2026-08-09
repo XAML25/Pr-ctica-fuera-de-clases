@@ -1,0 +1,71 @@
+@startuml flujo-mvc-springboot
+autonumber
+skinparam Style strictuml
+skinparam SequenceMessageAlignment center
+skinparam Monochrome false
+skinparam BoxPadding 10
+skinparam ParticipantPadding 10
+
+title Diagrama de Secuencia UML: Flujo de Petición Autenticada en Spring Boot 3 + Angular
+
+actor "Cliente Angular\n(ProductListComponent)" as Cliente #E1F5FE
+participant "JwtAuthFilter\n(JwtAuthenticationFilter)" as Filter #EDE7F6
+participant "SecurityContext\n(SecurityContextHolder)" as SecCtx #F3E5F5
+participant "@RestController\n(ProductController)" as Ctrl #E8F5E9
+participant "@Service (@Transactional)\n(ProductServiceImpl)" as Svc #FFFDE7
+participant "JpaRepository\n(ProductRepository)" as Repo #FFF3E0
+database "PostgreSQL\n(Database)" as DB #E0F2F1
+participant "DTO de respuesta\n(ProductMapper / ProductDTO)" as DTO #FCE4EC
+participant "JSON al cliente\n(HttpMessageConverter)" as JSON #E0F7FA
+
+Cliente -> Filter: HTTP GET /api/v1/products\n[Header: Authorization: Bearer <token>]
+activate Filter
+
+rnote over Filter
+  1. Extrae token JWT de cabecera HTTP
+  2. JwtService.extractUsername(token)
+  3. JwtService.isTokenValid(token, userDetails)
+end rnote
+
+Filter -> SecCtx: SecurityContextHolder.getContext().setAuthentication(authToken)
+activate SecCtx
+SecCtx --> Filter: Autenticación activa registrada en SecurityContext
+deactivate SecCtx
+
+Filter -> Ctrl: filterChain.doFilter(req, res) -> ProductController.getProducts() [@GetMapping]
+activate Ctrl
+
+Ctrl -> Svc: ProductService.getAllProducts()
+activate Svc
+rnote over Svc: Inicia la transacción ORM (@Transactional)
+
+Svc -> Repo: ProductRepository.findAll()
+activate Repo
+
+Repo -> DB: Consulta SQL: SELECT p.id, p.name, p.price FROM products p
+activate DB
+DB --> Repo: ResultSet (Filas de la tabla products)
+deactivate DB
+
+Repo --> Svc: List<ProductEntity>
+deactivate Repo
+
+Svc -> DTO: ProductMapper.toDtoList(entities)
+activate DTO
+rnote over DTO: Mapea entidades JPA a DTOs de respuesta
+DTO --> Svc: List<ProductDTO>
+deactivate DTO
+
+rnote over Svc: Commit transaccional exitoso (@Transactional)
+Svc --> Ctrl: ResponseEntity.ok(List<ProductDTO>)
+deactivate Svc
+
+Ctrl -> JSON: MappingJackson2HttpMessageConverter.write()
+activate JSON
+rnote over JSON: Serializa lista de DTOs a payload JSON
+JSON --> Cliente: HTTP 200 OK [JSON Payload: [{"id":1, "name":"...", "price":...}]]
+deactivate JSON
+
+deactivate Ctrl
+deactivate Filter
+@enduml
