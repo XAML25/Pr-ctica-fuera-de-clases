@@ -1,12 +1,12 @@
-# Práctica Fuera de Clases - Arquitectura Spring Boot 3 & Angular
+# Práctica Fuera de Clases - Arquitectura Spring Boot 3 & Angular (PFC Presustentaciones UTEQ)
 
-Este repositorio contiene la documentación y diagramación UML del flujo de ejecución para peticiones autenticadas en una arquitectura basada en **Spring Boot 3**, **Angular** y **PostgreSQL**.
+Este repositorio contiene la documentación y diagramación UML del flujo de ejecución para peticiones autenticadas en una arquitectura basada en **Spring Boot 3**, **Angular** y **PostgreSQL** para el sistema de **Pre-Sustentaciones (PFC Presustentaciones UTEQ)**.
 
 ---
 
 ## Diagrama de Secuencia UML: Flujo de Petición Autenticada MVC
 
-El siguiente diagrama representa el ciclo de vida completo de una solicitud HTTP autenticada mediante **JWT (JSON Web Token)**, pasando por la capa de filtros de seguridad, contexto de seguridad, controladores REST, servicios transaccionales, repositorios JPA, la base de datos PostgreSQL, la transformación a DTO y la respuesta JSON serializada al cliente.
+El siguiente diagrama representa el ciclo de vida completo de una solicitud HTTP autenticada mediante **JWT (JSON Web Token)**, utilizando las clases y métodos reales del proyecto: `Cliente Angular` → `JwtAuthFilter` → `SecurityContext` → `@RestController` → `@Service (@Transactional)` → `JpaRepository` → `PostgreSQL` → `DTO de respuesta` → `JSON al cliente`.
 
 ![Diagrama de Secuencia UML: Flujo MVC Spring Boot 3](docs/diagramas/flujo-mvc-springboot.png)
 
@@ -14,15 +14,15 @@ El siguiente diagrama representa el ciclo de vida completo de una solicitud HTTP
 
 ## Descripción Detallada de cada Paso del Flujo
 
-1. **Cliente Angular (`ProductListComponent` / `JwtAuthInterceptor`)**: Envía la petición HTTP `GET /api/v1/products` adjuntando el token JWT en la cabecera `Authorization: Bearer <token>`.
-2. **Filtro JWT (`JwtAuthenticationFilter`)**: Intercepta la solicitud mediante `doFilterInternal()`, extrae el token JWT y valida su autenticidad mediante `JwtService.extractUsername()` y `JwtService.isTokenValid()`.
-3. **Contexto de Seguridad (`SecurityContextHolder`)**: Almacena el objeto `UsernamePasswordAuthenticationToken` en el hilo de la petición mediante `SecurityContextHolder.getContext().setAuthentication(authToken)`.
-4. **Controlador REST (`ProductController` - `@RestController`)**: Recibe la solicitud encaminada por `filterChain.doFilter()` invocando el método anotado con `@GetMapping("/api/v1/products")`.
-5. **Servicio Transaccional (`ProductServiceImpl` - `@Service` / `@Transactional`)**: Inicia la frontera de transacción de base de datos (`@Transactional`) y ejecuta la lógica de negocio en `getAllProducts()`.
-6. **Repositorio JPA (`ProductRepository` - `JpaRepository`)**: Invoca la abstracción ORM de Spring Data JPA mediante `ProductRepository.findAll()` para construir la consulta a la base de datos.
-7. **Base de Datos (`PostgreSQL Database`)**: Procesa la consulta SQL nativa `SELECT p.id, p.name, p.price FROM products p` y retorna las filas correspondientes en un `ResultSet`.
-8. **DTO de Respuesta (`ProductMapper` / `ProductDTO`)**: Mapea y transforma las entidades JPA (`List<ProductEntity>`) a objetos de transferencia de datos (`List<ProductDTO>`) antes de cerrar la transacción.
-9. **Respuesta JSON al Cliente (`MappingJackson2HttpMessageConverter`)**: Serializa la lista de DTOs en formato JSON y envía la respuesta con código HTTP `200 OK` de vuelta al cliente Angular.
+1. **Cliente Angular (`ListarSolicitudesComponent` / `AuthInterceptor`)**: Envía la petición HTTP `GET /api/solicitudes/mis-solicitudes` adjuntando el token JWT en la cabecera `Authorization: Bearer <jwtToken>`.
+2. **Filtro JWT (`JwtAuthenticationFilter`)**: Intercepta la solicitud en `doFilterInternal()`, extrae el token con `getJwtFromRequest()` y lo valida mediante `JwtTokenProvider.validateToken()` y `JwtTokenProvider.getUsernameFromToken()`.
+3. **Contexto de Seguridad (`SecurityContextHolder`)**: Registra la autenticación en el hilo de ejecución mediante `SecurityContextHolder.getContext().setAuthentication(authenticationToken)` con un `UsernamePasswordAuthenticationToken`.
+4. **Controlador REST (`SolicitudController` - `@RestController`)**: Recibe la solicitud encaminada por `filterChain.doFilter()` invocando el método anotado `@GetMapping("/mis-solicitudes") public ResponseEntity<?> listarMisSolicitudes()`.
+5. **Servicio Transaccional (`SolicitudServiceImpl` - `@Service` / `@Transactional`)**: Inicia el contexto de transacción en solo lectura (`@Transactional(readOnly = true)`) y ejecuta la lógica en `solicitudService.listarPorUsuario(usuarioId)`.
+6. **Repositorio JPA (`SolicitudRepository` / `EstudianteRepository` - `JpaRepository`)**: Invoca la abstracción ORM mediante `estudianteRepository.findByUsuarioId(usuarioId)` y `solicitudRepository.findByEstudianteId(estudianteId)`.
+7. **Base de Datos (`PostgreSQL` - Base `presustentaciones_db`)**: Procesa la consulta SQL `SELECT s.* FROM solicitud s JOIN estudiante e ON s.estudiante_id = e.id WHERE e.usuario_id = ?` y retorna las filas en un `ResultSet`.
+8. **DTO de Respuesta (`Entidad Solicitud` / `ObservacionesSolicitudDTO`)**: Construye y mapea las entidades JPA de persistencia (`List<Solicitud>`) a la estructura de datos requerida antes de completar la transacción.
+9. **Respuesta JSON al Cliente (`MappingJackson2HttpMessageConverter`)**: Serializa la lista de solicitudes Java a un cuerpo JSON y retorna la respuesta HTTP `200 OK` al cliente Angular.
 
 ---
 

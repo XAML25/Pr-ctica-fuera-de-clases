@@ -1,59 +1,59 @@
 sequenceDiagram
     autonumber
-    actor Cliente as Cliente Angular<br/>(ProductListComponent)
+    actor Cliente as Cliente Angular<br/>(ListarSolicitudesComponent / AuthInterceptor)
     participant Filter as JwtAuthFilter<br/>(JwtAuthenticationFilter)
     participant SecCtx as SecurityContext<br/>(SecurityContextHolder)
-    participant Ctrl as @RestController<br/>(ProductController)
-    participant Svc as @Service (@Transactional)<br/>(ProductServiceImpl)
-    participant Repo as JpaRepository<br/>(ProductRepository)
-    participant DB as PostgreSQL<br/>(Database)
-    participant DTO as DTO de respuesta<br/>(ProductMapper / ProductDTO)
+    participant Ctrl as @RestController<br/>(SolicitudController)
+    participant Svc as @Service (@Transactional)<br/>(SolicitudServiceImpl)
+    participant Repo as JpaRepository<br/>(SolicitudRepository / EstudianteRepository)
+    participant DB as PostgreSQL<br/>(Database: presustentaciones_db)
+    participant DTO as DTO de respuesta<br/>(Entidad Solicitud / ObservacionesSolicitudDTO)
     participant JSON as JSON al cliente<br/>(HttpMessageConverter)
 
-    Note over Cliente, JSON: Flujo de Petición Autenticada en Spring Boot 3 + Angular
+    Note over Cliente, JSON: Flujo de Petición Autenticada en Spring Boot 3 - PFC Presustentaciones UTEQ
     
-    Cliente->>Filter: HTTP GET /api/v1/products<br/>[Header: Authorization: Bearer <token>]
+    Cliente->>Filter: HTTP GET /api/solicitudes/mis-solicitudes<br/>[Header: Authorization: Bearer <jwtToken>]
     activate Filter
     
-    Note over Filter: 1. Extrae token JWT de cabecera HTTP<br/>2. JwtService.extractUsername(token)<br/>3. JwtService.isTokenValid(token, userDetails)
+    Note over Filter: 1. JwtAuthenticationFilter.doFilterInternal()<br/>2. getJwtFromRequest(request)<br/>3. JwtTokenProvider.validateToken(jwt)<br/>4. JwtTokenProvider.getUsernameFromToken(jwt)
     
-    Filter->>SecCtx: SecurityContextHolder.getContext()<br/>.setAuthentication(authToken)
+    Filter->>SecCtx: SecurityContextHolder.getContext()<br/>.setAuthentication(authenticationToken)
     activate SecCtx
-    SecCtx-->>Filter: Autenticación activa registrada en SecurityContext
+    SecCtx-->>Filter: Autenticación con UsernamePasswordAuthenticationToken registrada
     deactivate SecCtx
     
-    Filter->>Ctrl: filterChain.doFilter(req, res)<br/>-> ProductController.getProducts() [@GetMapping]
+    Filter->>Ctrl: filterChain.doFilter(req, res)<br/>-> SolicitudController.listarMisSolicitudes() [@GetMapping]
     activate Ctrl
     
-    Ctrl->>Svc: ProductService.getAllProducts()
+    Ctrl->>Svc: SolicitudService.listarPorUsuario(usuarioId)
     activate Svc
-    Note over Svc: Inicia la transacción ORM (@Transactional)
+    Note over Svc: Inicia contexto transaccional (@Transactional(readOnly = true))
     
-    Svc->>Repo: ProductRepository.findAll()
+    Svc->>Repo: estudianteRepository.findByUsuarioId(usuarioId)<br/>-> solicitudRepository.findByEstudianteId(estudianteId)
     activate Repo
     
-    Repo->>DB: Consulta SQL: SELECT p.id, p.name, p.price FROM products p
+    Repo->>DB: Consulta SQL: SELECT s.* FROM solicitud s JOIN estudiante e ON s.estudiante_id = e.id WHERE e.usuario_id = ?
     activate DB
-    DB-->>Repo: ResultSet (Filas de la tabla products)
+    DB-->>Repo: ResultSet (Registros de solicitudes del estudiante)
     deactivate DB
     
-    Repo-->>Svc: List<ProductEntity>
+    Repo-->>Svc: List<Solicitud> (Entidades JPA)
     deactivate Repo
     
-    Svc->>DTO: ProductMapper.toDtoList(entities)
+    Svc->>DTO: Construye y serializa respuesta de objetos Solicitud
     activate DTO
-    Note over DTO: Mapea entidades JPA a DTOs de respuesta
-    DTO-->>Svc: List<ProductDTO>
+    Note over DTO: Mapea entidades de persistencia a estructura de transferencia
+    DTO-->>Svc: List<Solicitud>
     deactivate DTO
     
-    Note over Svc: Commit transaccional exitoso (@Transactional)
-    Svc-->>Ctrl: ResponseEntity.ok(List<ProductDTO>)
+    Note over Svc: Cierre transaccional exitoso (@Transactional)
+    Svc-->>Ctrl: ResponseEntity.ok(List<Solicitud>)
     deactivate Svc
     
     Ctrl->>JSON: MappingJackson2HttpMessageConverter.write()
     activate JSON
-    Note over JSON: Serializa lista de DTOs a payload JSON
-    JSON-->>Cliente: HTTP 200 OK [JSON Payload: [{"id":1, "name":"...", "price":...}]]
+    Note over JSON: Serializa lista de solicitudes Java a JSON
+    JSON-->>Cliente: HTTP 200 OK [JSON Payload: [{"id":1, "tituloTema":"...", "estado":{...}}]]
     deactivate JSON
     deactivate Ctrl
     deactivate Filter
